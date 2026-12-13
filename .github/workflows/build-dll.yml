@@ -1,0 +1,48 @@
+# Compilation de la DLL de Caveman2Cosmos dans le nuage (copie de travail SunofYork).
+# La chaîne d'outils vient du dépôt (Tools/deps.exe : Visual C++ Toolkit 2003, SDK, Boost,
+# Python 2.4 ; Tools/FBuild.exe) : Windows suffit, Visual Studio n'est pas nécessaire.
+# La DLL est publiée comme fichier d'une « release » GitHub nommée d'après la branche,
+# téléchargeable sans compte.
+name: Compilation de la DLL
+on:
+  workflow_dispatch:
+    inputs:
+      config:
+        description: "Configuration : Release, FinalRelease, Assert ou Debug"
+        default: "Release"
+  push:
+    branches-ignore: [master, release]
+permissions:
+  contents: write
+jobs:
+  dll:
+    runs-on: windows-2022
+    env:
+      CONFIG: ${{ github.event.inputs.config || 'Release' }}
+    steps:
+      - name: Récupérer le code
+        uses: actions/checkout@v4
+      - name: Compiler
+        shell: cmd
+        run: call Tools\_MakeDLL.bat %CONFIG% build
+      - name: Vérifier la DLL
+        shell: pwsh
+        run: |
+          $dll = "Build/$env:CONFIG/CvGameCoreDLL.dll"
+          if (!(Test-Path $dll)) { Get-ChildItem -Recurse Build | Select-Object -First 50; throw "DLL absente : $dll" }
+          Get-Item $dll | Format-List Name,Length,LastWriteTime
+      - name: Garder la DLL (artefact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: CvGameCoreDLL-${{ env.CONFIG }}
+          path: |
+            Build/${{ env.CONFIG }}/CvGameCoreDLL.dll
+            Build/${{ env.CONFIG }}/CvGameCoreDLL.pdb
+      - name: Publier la DLL (release de la branche)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = "dll-" + ("${{ github.ref_name }}" -replace '[^A-Za-z0-9._-]','-') + "-$env:CONFIG"
+          gh release delete $tag --yes --cleanup-tag 2>$null
+          gh release create $tag "Build/$env:CONFIG/CvGameCoreDLL.dll" --target "${{ github.sha }}" --prerelease --title $tag --notes "DLL $env:CONFIG compilée depuis ${{ github.sha }}"
