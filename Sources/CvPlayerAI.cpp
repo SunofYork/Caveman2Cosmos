@@ -3281,6 +3281,35 @@ int CvPlayerAI::AI_foundValue(int iX, int iY, int iMinRivalRange, bool bStarting
 		}
 		iValue /= 2 + std::max(0, iDifferentAreaTile - NUM_CITY_PLOTS * 2 / 3);
 	}
+	else if (isNormalAI() && getCapitalCity() != NULL
+	&& GC.getGame().isOption(GAMEOPTION_UNSUPPORTED_REVOLUTION)
+	&& GC.getDefineINT("AI_REV_SETTLE_RISK") > 0)
+	{
+		// Distant cities of a large empire tend to secede: rough version of the Location and Colony
+		// effects of updateLocalRevIndices (Revolution.py), assuming average communications.
+		const CvMap& kMap = GC.getMap();
+		const CvCity* pCapital = getCapitalCity();
+		const int iDX = xDistance(iX, pCapital->getX());
+		const int iDY = yDistance(iY, pCapital->getY());
+		const int iDiagonal = std::max(1, intSqrt(kMap.getGridWidth() * kMap.getGridWidth() + kMap.getGridHeight() * kMap.getGridHeight()));
+		const int iLandShare = 100 * getTotalLand() * GC.getWorldInfo(kMap.getWorldSize()).getDefaultPlayers() / std::max(1, kMap.getLandPlots());
+		const int iSizeFactor =
+		(
+			iLandShare > 200 ? 200 :
+			iLandShare > 160 ? 165 :
+			iLandShare > 140 ? 145 :
+			iLandShare > 120 ? 125 :
+			iLandShare > 100 ? 100 :
+			iLandShare > 70 ? 75 : 50
+		);
+		int iRisk = 307 * intSqrt(iDX * iDX + iDY * iDY) / iDiagonal * 2 / 5;
+		iRisk = iRisk * iSizeFactor / 100;
+		if (pPlot->area() != pCapital->area())
+		{
+			iRisk += 10;
+		}
+		iValue = iValue * 100 / (100 + std::min(iRisk, 100));
+	}
 	return std::max(1, iValue);
 }
 
@@ -17358,6 +17387,29 @@ void CvPlayerAI::AI_doCommerce()
 			iIdealPercent -= iIdealPercent % iIncrement;
 
 			iIdealPercent = std::min(iIdealPercent, 20);
+
+			if (GC.getGame().isOption(GAMEOPTION_UNSUPPORTED_REVOLUTION)
+			&& GC.getDefineINT("AI_REV_CULTURE") > 0
+			&& !AI_isFinancialTrouble())
+			{
+				// City culture lowers the local revolution index: spend more when many citizens live in restless cities.
+				int iPop = 0;
+				int iRestlessPop = 0;
+				foreach_(const CvCity * pLoopCity, cities())
+				{
+					iPop += pLoopCity->getPopulation();
+					if (pLoopCity->getRevolutionIndex() >= 600 && pLoopCity->getLocalRevIndex() > 0)
+					{
+						iRestlessPop += pLoopCity->getPopulation();
+					}
+				}
+				if (iPop > 0)
+				{
+					int iRevPercent = 30 * iRestlessPop / iPop;
+					iRevPercent -= iRevPercent % iIncrement;
+					iIdealPercent = std::max(iIdealPercent, std::min(iRevPercent, 20));
+				}
+			}
 		}
 		setCommercePercent(COMMERCE_CULTURE, iIdealPercent);
 	}

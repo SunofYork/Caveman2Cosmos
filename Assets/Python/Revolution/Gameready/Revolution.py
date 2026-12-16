@@ -1950,6 +1950,8 @@ class Revolution:
 		if iGold < 100 or player.isAnarchy():
 			return
 
+		bPrudent = GC.getDefineINT("AI_REV_BRIBES") > 0
+
 		for cityX in player.cities():
 
 			bCanBribeCity, _ = RevUtils.isCanBribeCity(cityX)
@@ -1969,6 +1971,30 @@ class Revolution:
 			revIdx = cityX.getRevolutionIndex()
 			localRevIdx = cityX.getLocalRevIndex()
 
+			# Cities able to join a revolution and not calming down: spend up to a third of the treasury
+			if bPrudent and revIdx >= 600 and localRevIdx > -self.badLocalThreshold/2:
+				if revIdx >= 800 and 3*iLarge <= iGold:
+					szBribe = 'Large'
+					iCost = iLarge
+				elif 3*iMed <= iGold:
+					szBribe = 'Med'
+					iCost = iMed
+				elif 3*iSmall <= iGold:
+					szBribe = 'Small'
+					iCost = iSmall
+				else:
+					continue
+				iOdds = min([25 + (revIdx - 600)/10, 60])
+				if iOdds > GAME.getSorenRandNum(100,'Rev: bribe city'):
+					if self.LOG_DEBUG:
+						print "[REV] %s bribing restless %s (%s, cost %d), odds %d"%(player.getCivilizationDescription(0), cityX.getName(), szBribe, iCost, iOdds)
+					RevUtils.bribeCity(cityX, szBribe)
+					player.changeGold(-iCost)
+					iGold = player.getGold()
+					if iGold < 100:
+						return
+				continue
+
 			if localRevIdx > 2*self.badLocalThreshold:
 				# Consider small bribe to buy time
 				iOdds = min([2*iGold/iSmall, 8])
@@ -1976,6 +2002,7 @@ class Revolution:
 					if self.LOG_DEBUG:
 						print "[REV] %s bribing %s with small bribe to buy time, odds %d"%(player.getCivilizationDescription(0),cityX.getName(),iOdds)
 					RevUtils.bribeCity(cityX, 'Small')
+					if bPrudent: player.changeGold(-iSmall) # the AI now pays its bribes, like humans
 					iGold = player.getGold()
 					if iGold < 100:
 						return
@@ -1989,6 +2016,7 @@ class Revolution:
 						if self.LOG_DEBUG:
 							print "[REV] %s bribing %s with med bribe so that it won't join a revolt, odds %d"%(player.getCivilizationDescription(0), cityX.getName(), iOdds)
 						RevUtils.bribeCity(cityX, 'Med')
+						if bPrudent: player.changeGold(-iMed) # the AI now pays its bribes, like humans
 						iGold = player.getGold()
 						if iGold < 100:
 							return
@@ -2000,6 +2028,7 @@ class Revolution:
 					if self.LOG_DEBUG:
 						print "[REV] %s bribing %s with large bribe so that it won't join a revolt, odds %d"%(player.getCivilizationDescription(0), cityX.getName(), iOdds)
 					RevUtils.bribeCity(cityX, 'Large')
+					if bPrudent: player.changeGold(-iLarge) # the AI now pays its bribes, like humans
 					iGold = player.getGold()
 					if iGold < 100:
 						return

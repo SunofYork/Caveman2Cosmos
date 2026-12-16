@@ -7121,7 +7121,32 @@ int CvCityAI::AI_neededDefenders()
 		const int iExtraRevDefenders = intSqrt(getRevolutionIndex()) - 10;
 		if (iExtraRevDefenders > 0)
 		{
-			iDefenders += iExtraRevDefenders;
+			if (GC.getDefineINT("AI_REV_GARRISON_CAP") > 0)
+			{
+				// Garrison effect on the local index is capped (see Garrison in updateLocalRevIndices, Revolution.py).
+				// Do not ask for more revolution defenders than needed to reach that cap (garrison modifier 3.0).
+				const TechTypes eLiberalism = (TechTypes)GC.getInfoTypeForString("TECH_LIBERALISM", true);
+				const bool bForeign = plot()->calculateTeamCulturePercent(getTeam()) < 60;
+				int iUseful;
+				if (eLiberalism != NO_TECH && GET_TEAM(getTeam()).isHasTech(eLiberalism))
+				{
+					iUseful = bForeign ? 11 : 22;
+				}
+				else if (getBuildingDefense() > 75)
+				{
+					iUseful = bForeign ? 3 : 6;
+				}
+				else if (getBuildingDefense() > 25)
+				{
+					iUseful = bForeign ? 5 : 9;
+				}
+				else
+				{
+					iUseful = bForeign ? 8 : 15;
+				}
+				iDefenders = std::max(iDefenders, std::min(iDefenders + iExtraRevDefenders, iUseful));
+			}
+			else iDefenders += iExtraRevDefenders;
 		}
 		logBBAI("      City %S extra revolution defenders needed: %d\n\tP.S. negative value is ignored", getName().GetCString(), iExtraRevDefenders);
 	}

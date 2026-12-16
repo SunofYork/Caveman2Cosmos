@@ -2,6 +2,23 @@
 <!-- Better BTS AI variables to allow easy AI tweaking -->
 <!-- by jdog5000 -->
 <Civ4Defines xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="Schema\Caveman2Cosmos.xsd">
+	<!-- IA et Revolutions : 1 = actif, 0 = comportement d'origine -->
+	<Define>
+		<DefineName>AI_REV_GARRISON_CAP</DefineName>
+		<iDefineIntVal>1</iDefineIntVal>
+	</Define>
+	<Define>
+		<DefineName>AI_REV_BRIBES</DefineName>
+		<iDefineIntVal>1</iDefineIntVal>
+	</Define>
+	<Define>
+		<DefineName>AI_REV_SETTLE_RISK</DefineName>
+		<iDefineIntVal>1</iDefineIntVal>
+	</Define>
+	<Define>
+		<DefineName>AI_REV_CULTURE</DefineName>
+		<iDefineIntVal>1</iDefineIntVal>
+	</Define>
 	<Define>
 		<!-- War success value of capturing a city. BBAI default: 25, BTS 10 -->
 		<DefineName>WAR_SUCCESS_CITY_CAPTURING</DefineName>
