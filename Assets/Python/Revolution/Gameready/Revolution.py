@@ -31,6 +31,7 @@ class Revolution:
 
 	def __init__(self, customEM, RevOpt):
 		print "Initializing Revolution Component"
+		RevUtils.resetInfoCache()
 
 		####### Revolution Variables ##########
 		self.RevOpt = RevOpt
@@ -1015,6 +1016,15 @@ class Revolution:
 			cityList = subCityList
 			totalString = ""
 
+		# These do not depend on the city (vitesse C2C)
+		bCanTradeOverCoast, bCanTradeOverOcean = RevUtils.canTradeOverCoastOcean(pTeam)
+		civicIdx, civicPosList, civicNegList = RevUtils.getCivicsRevIdxLocal(pPlayer)
+		traitIdx, traitPosList, traitNegList = RevUtils.getTraitsRevIdxLocal(pPlayer)
+		aTeamOfPlayer = []
+		for idx in xrange(GC.getMAX_PC_PLAYERS()):
+			aTeamOfPlayer.append(GC.getPlayer(idx).getTeam())
+		iTeam = pPlayer.getTeam()
+
 		for pCity in cityList:
 
 			# Incase interturn stuff set out of range
@@ -1041,11 +1051,13 @@ class Revolution:
 			culturePercent = 0
 			maxCult = 0
 			maxCultPlayer = -1
-			for idx in xrange(GC.getMAX_PC_PLAYERS()) :
-				if( pPlayer.getTeam() == GC.getPlayer(idx).getTeam() ) :
-					culturePercent += pCity.plot().calculateCulturePercent(idx)
-				if( pCity.plot().calculateCulturePercent(idx) > maxCult ) :
-					maxCult = pCity.plot().calculateCulturePercent(idx)
+			pCityPlot = pCity.plot()
+			for idx in xrange(len(aTeamOfPlayer)) :
+				iCultPercent = pCityPlot.calculateCulturePercent(idx)
+				if( iTeam == aTeamOfPlayer[idx] ) :
+					culturePercent += iCultPercent
+				if( iCultPercent > maxCult ) :
+					maxCult = iCultPercent
 					maxCultPlayer = idx
 
 			if( maxCultPlayer < 0 ) :
@@ -1108,19 +1120,6 @@ class Revolution:
 			cityDistMapModifier = ( map.getGridWidth()**2 + map.getGridHeight()**2 )**0.5
 
 			cityDistCommBonus = 0
-			pTeam = GC.getTeam(pPlayer.getTeam())
-			bCanTradeOverCoast = False
-			bCanTradeOverOcean = False
-			iTerrainCoast = GC.getInfoTypeForString(RevDefs.sXMLCoast)
-			iTerrainOcean = GC.getInfoTypeForString(RevDefs.sXMLOcean)
-			for i in xrange(GC.getNumTechInfos()):
-				tech = GC.getTechInfo(i)
-				if tech.isTerrainTrade(iTerrainCoast):
-					if pTeam.isHasTech(i):
-						bCanTradeOverCoast = True
-				if tech.isTerrainTrade(iTerrainOcean):
-					if pTeam.isHasTech(i):
-						bCanTradeOverOcean = True
 			if bCanTradeOverOcean :
 				cityDistCommBonus += 50
 			iCityTradeRoutes = pCity.getTradeRoutes()
@@ -1131,11 +1130,8 @@ class Revolution:
 				eRouteType = pCity.plot().getRouteType()
 				bTechRouteModifier = False
 				if eRouteType != -1:
-					for i in xrange(GC.getNumTechInfos()):
-						tech = GC.getTechInfo(i)
-						if GC.getRouteInfo(eRouteType).getTechMovementChange(i) != 0 and pTeam.isHasTech(i):
-							bTechRouteModifier = True
-							break
+					i = RevUtils.getRouteMovementTech(eRouteType, pTeam)
+					bTechRouteModifier = i > -1
 				if bTechRouteModifier:
 					cityDistCommBonus += 150 - ( GC.getRouteInfo(pCity.plot().getRouteType()).getFlatMovementCost() + GC.getRouteInfo(pCity.plot().getRouteType()).getTechMovementChange(i) )*1.25
 				else:
@@ -1488,14 +1484,12 @@ class Revolution:
 			revIdxHist['Disorder'] = [disorderIdx] + revIdxHist['Disorder'][0:RevDefs.revIdxHistLen-1]
 
 			# Civics
-			[civicIdx, civicPosList, civicNegList] = RevUtils.getCivicsRevIdxLocal(pPlayer)
 			localRevIdx += civicIdx
 
 			posList.extend(civicPosList)
 			negList.extend(civicNegList)
 
 			# Traits
-			[traitIdx, traitPosList, traitNegList] = RevUtils.getTraitsRevIdxLocal(pPlayer)
 			localRevIdx += traitIdx
 
 			posList.extend(traitPosList)
@@ -1569,6 +1563,10 @@ class Revolution:
 			if self.LOG_DEBUG and not (iGameTurn%25):
 				print "[REV] Revolt: %s:   Hap %d,   Loc %d,   Rel %d,   Nat %d,   Cult %d,   Gar %d" % (pCity.getName(), happyIdx, locationRevIdx, relIdx, natIdx, cultIdx, garIdx)
 				print "[REV] Revolt: Local effects for %s (%s):  %d   (%d) fdbk with total  %d" % (pCity.getName(), pPlayer.getCivilizationDescription(0), localRevIdx, feedbackFactor, revIdx)
+
+			# The text below is only read by the interface (vitesse C2C)
+			if not bIsRevWatch:
+				continue
 
 			# RevolutionDCM - city advisor text conditioning
 			cityString = '\n\n' + pCity.getName()

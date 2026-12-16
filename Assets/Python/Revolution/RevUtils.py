@@ -6,6 +6,7 @@
 from CvPythonExtensions import *
 import CivicData
 import RevData
+import RevDefs
 import BugCore
 import DynamicCivNames
 
@@ -31,6 +32,80 @@ def init():
 	revInstigatorThreshold = RevOpt.getInstigateRevolutionThreshold()
 
 	deniedTurns = RevOpt.getDeniedTurns()
+
+########################## Speed-up caches (vitesse C2C) ############################
+# Only a few buildings and techs matter to revolutions. Their lists are built once per
+# game turn (and after each game load) instead of scanning every info for every city.
+
+_cacheTurn = None
+_localRevBuildings = []
+_nationalRevBuildings = []
+_coastTradeTechs = []
+_oceanTradeTechs = []
+_routeTechs = {}
+
+def resetInfoCache():
+	global _cacheTurn
+	_cacheTurn = None
+
+def _updateInfoCache():
+	global _cacheTurn, _localRevBuildings, _nationalRevBuildings, _coastTradeTechs, _oceanTradeTechs, _routeTechs
+	iTurn = GAME.getGameTurn()
+	if _cacheTurn == iTurn:
+		return
+	localRev = []
+	nationalRev = []
+	for iBuilding in xrange(GC.getNumBuildingInfos()):
+		CvBuildingInfo = GC.getBuildingInfo(iBuilding)
+		if CvBuildingInfo.getRevIdxLocal():
+			localRev.append(iBuilding)
+		if CvBuildingInfo.getRevIdxNational():
+			nationalRev.append(iBuilding)
+	coast = []
+	ocean = []
+	iTerrainCoast = GC.getInfoTypeForString(RevDefs.sXMLCoast)
+	iTerrainOcean = GC.getInfoTypeForString(RevDefs.sXMLOcean)
+	for iTech in xrange(GC.getNumTechInfos()):
+		CvTechInfo = GC.getTechInfo(iTech)
+		if CvTechInfo.isTerrainTrade(iTerrainCoast):
+			coast.append(iTech)
+		if CvTechInfo.isTerrainTrade(iTerrainOcean):
+			ocean.append(iTech)
+	_localRevBuildings = localRev
+	_nationalRevBuildings = nationalRev
+	_coastTradeTechs = coast
+	_oceanTradeTechs = ocean
+	_routeTechs = {}
+	_cacheTurn = iTurn
+
+def canTradeOverCoastOcean(pTeam):
+	_updateInfoCache()
+	bCoast = False
+	for iTech in _coastTradeTechs:
+		if pTeam.isHasTech(iTech):
+			bCoast = True
+			break
+	bOcean = False
+	for iTech in _oceanTradeTechs:
+		if pTeam.isHasTech(iTech):
+			bOcean = True
+			break
+	return bCoast, bOcean
+
+# First known tech that changes movement on this route type, -1 if none
+def getRouteMovementTech(eRouteType, pTeam):
+	_updateInfoCache()
+	if eRouteType not in _routeTechs:
+		CvRouteInfo = GC.getRouteInfo(eRouteType)
+		techs = []
+		for iTech in xrange(GC.getNumTechInfos()):
+			if CvRouteInfo.getTechMovementChange(iTech) != 0:
+				techs.append(iTech)
+		_routeTechs[eRouteType] = techs
+	for iTech in _routeTechs[eRouteType]:
+		if pTeam.isHasTech(iTech):
+			return iTech
+	return -1
 
 ########################## Generic helper functions ###############################
 
@@ -1124,7 +1199,8 @@ def getBuildingsRevIdxLocal(CyCity):
 	posList = []
 	negList = []
 
-	for iBuilding in range(GC.getNumBuildingInfos()):
+	_updateInfoCache()
+	for iBuilding in _localRevBuildings:
 		if CyCity.isActiveBuilding(iBuilding):
 			CvBuildingInfo = GC.getBuildingInfo(iBuilding)
 			buildingEffect = CvBuildingInfo.getRevIdxLocal()
@@ -1146,7 +1222,8 @@ def getBuildingsCivStabilityIndex(player):
 	civStabilityIdx = 0
 	posList = []
 	negList = []
-	for iBuilding in xrange(GC.getNumBuildingInfos()):
+	_updateInfoCache()
+	for iBuilding in _nationalRevBuildings:
 		CvBuildingInfo = GC.getBuildingInfo(iBuilding)
 		buildingEffect = -CvBuildingInfo.getRevIdxNational()
 

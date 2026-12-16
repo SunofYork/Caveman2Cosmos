@@ -41,7 +41,12 @@ def revObjectExists(object):
 #   Fetches a specific variable's value from the object's data set.
 def revObjectGetVal(object, var):
 
-	if not revObjectExists(object):
+	# Read the script data once: it is unpickled at each access
+	table = None
+	if isinstance(object, CvPythonExtensions.CyCity) or isinstance(object, CvPythonExtensions.CyPlayer):
+		table = SdToolKit.sdLoad(object).get('Revolution')
+
+	if table is None and not revObjectExists(object):
 		if isinstance(object, CvPythonExtensions.CyPlayer):
 			print "RevData:  Initializing player object"
 			initPlayer(object)
@@ -58,6 +63,8 @@ def revObjectGetVal(object, var):
 	elif isinstance(object, CvPythonExtensions.CyCity) and not var in RevDefs.cityData.keys():
 		print "WARNING:  Unrecognized city variable ", var
 
+	if table is not None:
+		return table.get(var)
 	return SdToolKit.sdObjectGetVal('Revolution', object, var)
 
 #   revObjectSetVal( object, 'VariableName', any_value )
